@@ -42,6 +42,15 @@
   // Trip-type precedence (first match on last_trip_type wins) for triptype mode.
   const TRIP_PRECEDENCE = ['Maintenance', 'Repair', 'Ground Game', 'Structure Install', 'Tech Install'];
 
+  // The four NDAWN stations that fill HydroMet cells (kit 1.5.0). NDAWN
+  // (NDSU) maintains them, so they have no visits here: in every mode they
+  // are hollow dots in a 'partner' row of their own, and nothing is
+  // requested by their IDs.
+  const PARTNERS = MCO.partnerStations();
+  const isPartner = (s) => MCO.isPartnerStation(s);
+  const PARTNER_NETS = [...new Set(PARTNERS.map((p) => p.partner.network))].join(', ');
+  const PARTNER_CAT = { key: 'partner', label: `${PARTNER_NETS} (maintained by ${PARTNER_NETS})`, hollow: true };
+
   // Mode configs. Each mode = a catKey (the GeoJSON property the legend/filter/
   // paint key on), a legend title, and ordered categories (key, label). The
   // colors come from ROLE_COLORS below. `hollow` categories (no data) are
@@ -60,6 +69,7 @@
         // 'nodata' only occurs on a total fetch failure (every station at once,
         // covered by the banner). Kept for paint/filter but hidden from the legend.
         { key: 'nodata',    label: 'No data', hidden: true, hollow: true },
+        { ...PARTNER_CAT },
       ],
     },
     timesince: {
@@ -72,6 +82,7 @@
         { key: '3',    label: '6–12 months' },
         { key: '4',    label: '> 1 year' },
         { key: 'null', label: 'Never / no data', hollow: true },
+        { ...PARTNER_CAT },
       ],
     },
     triptype: {
@@ -86,6 +97,7 @@
         { key: 'Structure Install', label: 'Structure Install' },
         { key: 'Ground Game',       label: 'Ground Game' },
         { key: 'Other',             label: 'Other / none' },
+        { ...PARTNER_CAT },
       ],
     },
   };
@@ -149,6 +161,7 @@
     if (!s) return;
     const state = complianceStateFor(s);
     const pill = STATE_PILL[state] || STATE_PILL.overdue;
+    if (isPartner(s)) { MCO.announce(`${MCO.stationName(s)}, ${pill.lbl}, not the Mesonet.`); return; }
     MCO.announce(`${s.name} (${s.station}), ${s.sub_network || 'station'}, ${pill.lbl}.`);
   }
 
@@ -288,6 +301,7 @@
     return !isNaN(d.getTime()) && d.getFullYear() === CURRENT_YEAR;
   }
   function complianceStateFor(s) {
+    if (isPartner(s)) return 'partner';
     if (dataUnavailable) return 'nodata';
     if (s.sub_network !== 'HydroMet') return 'as_needed';
     const m = maintBySta.get(s.station);
@@ -688,7 +702,7 @@
         MCO.fetchJSON(STATIONS_URL, { cache: 'no-store' }),
         MCO.fetchJSON(MAINT_URL,    { cache: 'no-store' }).catch(() => null),
       ]);
-      stations = st;
+      stations = st.concat(PARTNERS);
 
       const maint = Array.isArray(maintRaw) ? maintRaw : [];
       dataUnavailable = maint.length === 0;
@@ -799,6 +813,7 @@
 
   // Build the per-feature category properties for a station meta object.
   function featurePropsFor(s) {
+    if (isPartner(s)) return { complianceState: 'partner', timeBinKey: 'partner', tripTypeKey: 'partner' };
     const m = maintBySta.get(s.station);
     const days = (m && !dataUnavailable) ? m.days_since_qualifying : null;
     const lastTT = (m && !dataUnavailable) ? (m.last_trip_type || []) : [];
@@ -856,7 +871,7 @@
         const m = maintBySta.get(p.station);
         const pill = STATE_PILL[p.complianceState] || STATE_PILL.nodata;
         return {
-          name: p.name, station: p.station, net: p.sub_network,
+          name: MCO.stationName(stationById.get(p.station) || p), station: p.station, net: p.sub_network,
           status: pill.lbl,
           last: m && m.last_visit_date ? fmtDate(m.last_visit_date) : null,
           site: p.colocationCount > 1 ? `${p.colocationCount} stations at this site` : null,
@@ -873,7 +888,7 @@
     const allNetworks = [...new Set(stations.map(s => s.sub_network).filter(Boolean))].sort();
     const byNet = {};
     for (const s of stations) {
-      if (!s.sub_network) continue;
+      if (!s.sub_network || isPartner(s)) continue;
       byNet[s.sub_network] = (byNet[s.sub_network] || 0) + 1;
     }
     subnetFiltersEl.innerHTML = '';
@@ -967,7 +982,10 @@
     listbox: searchList,
     items: () => stations
       .filter((s) => stationById.has(s.station))
-      .map((s) => ({ id: s.station, label: s.name || s.station, meta: `${s.station} · ${s.sub_network || '—'}` })),
+      .map((s) => ({
+        id: s.station, label: MCO.stationName(s),
+        meta: isPartner(s) ? `${s.partner.network} station ${s.partner.id}` : `${s.station} · ${s.sub_network || '—'}`,
+      })),
     value: () => _selectedStation,
     label: 'Stations',
     limit: 8,
@@ -1120,6 +1138,7 @@
     new:       { cls: 'new',       lbl: 'New this year — exempt' },
     as_needed: { cls: 'as_needed', lbl: 'AgriMet — as-needed' },
     nodata:    { cls: 'nodata',    lbl: 'No data' },
+    partner:   { cls: 'partner',   lbl: `Maintained by ${PARTNER_NETS}` },
   };
   // Trip-type chip colors are pulled from the trip-type legend so they always
   // match, read at render time because the kit set is per theme.
@@ -1205,7 +1224,18 @@
     // Facts where there are values; a prose note where the state needs one.
     const facts = [];
     let note = null;
-    if (dataUnavailable) {
+    if (state === 'partner') {
+      const net = s.partner.network;
+      const p = el('p', 'pop-summary');
+      const a = el('a', null, net);
+      a.href = s.partner.homeUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      p.append('Installed and maintained by ', a, ` (${s.partner.operator}), not the Mesonet. Its visits are not recorded here.`);
+      summary.appendChild(factsEl([['Records since', fmtDate(s.date_installed)]]));
+      summary.appendChild(p);
+      return body;
+    } else if (dataUnavailable) {
       note = 'Maintenance data is currently unavailable.';
     } else if (state === 'new') {
       note = 'Installed this year — not yet due for its annual Maintenance visit.';
@@ -1258,13 +1288,14 @@
     const s = stationById.get(stationId);
     const frag = MCO.map.popupContent({
       title: null,
-      subtitle: `${stationId}${s.sub_network ? ` · ${s.sub_network}` : ''}`,
-      actions: [{ label: 'Open dashboard', href: DASH_URL(stationId) }],
+      subtitle: isPartner(s) ? `${s.partner.network} station ${s.partner.id}`
+        : `${stationId}${s.sub_network ? ` · ${s.sub_network}` : ''}`,
+      actions: MCO.partnerLinks(s) || [{ label: 'Open dashboard', href: DASH_URL(stationId) }],
     });
     const root = frag.querySelector('.mco-popup');
     // The link's name says which station; its text stays short.
     const dash = root.querySelector('.mco-popup-actions a');
-    if (dash) dash.setAttribute('aria-label', `Open dashboard for ${s.name || stationId}`);
+    if (dash && !isPartner(s)) dash.setAttribute('aria-label', `Open dashboard for ${s.name || stationId}`);
     root.insertBefore(stationBodyEl(stationId), root.querySelector('.mco-popup-actions'));
     return frag;
   }
@@ -1301,7 +1332,7 @@
   });
   function fillSheet(stationId) {
     const s = stationById.get(stationId);
-    sheetTitleEl.textContent = s.name || stationId;
+    sheetTitleEl.textContent = MCO.stationName(s);
     sheetBodyEl.replaceChildren(stationContent(stationId));
   }
 
@@ -1453,6 +1484,7 @@
     if (!dataUnavailable && m && m.last_qualifying_visit_date) {
       line.push(`Last Maintenance ${relDays(m.last_qualifying_visit_date)}`);
     }
+    if (isPartner(s)) return { name: MCO.stationName(s), sub: `${s.partner.network} station ${s.partner.id}`, line };
     return { name: s.name || stationId, sub: s.station, line };
   }
 
