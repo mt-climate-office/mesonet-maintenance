@@ -18,7 +18,7 @@
   // ── Constants ────────────────────────────────────────────────────────────
   // The Mesonet host for the dashboard and the API. At the cutover this becomes
   // 'https://mesonet.climate.umt.edu'. Change it here, and in the CSP and README.
-  const MESONET_ORIGIN = 'https://mesonet2.climate.umt.edu';
+  const MESONET_ORIGIN = 'https://mesonet.climate.umt.edu';
   // Absolute: this page is a static GitHub Pages site (proxied under
   // /maintenance/), so the API is always cross-origin. The maintenance feed is
   // a live AirTable read that only the mesonet-db-rds API serves; it answers

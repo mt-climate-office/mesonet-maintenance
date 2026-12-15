@@ -6,7 +6,7 @@
      node tools/verify/axe-matrix.mjs --config ../mesonet-maintenance/verify.config.mjs
      node tools/verify/keyboard.mjs   --config ../mesonet-maintenance/verify.config.mjs
 
-   Runs against the LIVE API (mesonet2.climate.umt.edu, CORS *), so it needs
+   Runs against the LIVE API (mesonet.climate.umt.edu, CORS *), so it needs
    network. `root` resolves from the cwd, i.e. the kit checkout.
 
    Render evidence: `ready` proves the data arrived and was handed to the map
@@ -20,7 +20,7 @@
 
    Station IDs here are real: aceashla (Ashland, a HydroMet station with
    visit photos) and aceabsar (Absarokee, a HydroMet station colocated with
-   the AgriMet wsrabsaw), both from mesonet2's /stations/ list. */
+   the AgriMet wsrabsaw), both from the Mesonet /stations/ list. */
 import { load } from '../mco-web-style/tools/verify/lib.mjs';
 
 // Serialized into the page by Playwright: no closures over module scope.
@@ -112,8 +112,8 @@ export default {
       const ctx = await env.browser.newContext();
       const get = async (url) => { const r = await ctx.request.get(url, { timeout: 30000 }).catch(() => null); if (!r) return [0, 0]; const t = await r.text(); let n = t.length; try { const j = JSON.parse(t); n = Array.isArray(j) ? j.length : Object.keys(j).length; } catch {} return [r.status(), n]; };
       const pg = await get(env.base + 'index.html');
-      const st = await get('https://mesonet2.climate.umt.edu/api/v2/stations/?type=json');
-      const mt = await get('https://mesonet2.climate.umt.edu/api/v2/stations/maintenance/live?type=json');
+      const st = await get('https://mesonet.climate.umt.edu/api/v2/stations/?type=json');
+      const mt = await get('https://mesonet.climate.umt.edu/api/v2/stations/maintenance/live?type=json');
       check(`inputs: page ${pg[0]} (${pg[1]} bytes), /stations/ ${st[0]} (${st[1]} rows), /maintenance/live ${mt[0]} (${mt[1]} rows)`,
         pg[0] === 200 && pg[1] > 10000 && st[0] === 200 && st[1] > 100 && mt[0] === 200 && mt[1] > 0, JSON.stringify({ pg, st, mt }));
       await ctx.close();
