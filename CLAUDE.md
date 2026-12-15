@@ -29,7 +29,7 @@ stamp (`MCO.formatUpdatedMT`), the first-visit intro (`initInfoModal`'s
 ## Data
 
 Two absolute API URLs, both under `API_BASE`, built from `MESONET_ORIGIN` at
-the top of `app.js` (`https://mesonet2.climate.umt.edu`, also the dashboard host): `/stations/?type=json` and
+the top of `app.js` (`https://mesonet.climate.umt.edu`, also the dashboard host): `/stations/?type=json` and
 `/stations/maintenance/live?type=json`. The maintenance feed is a live AirTable
 read served by the mesonet-db-rds API (`api/app/app/registry.py` there; 300 s
 cache). The page is cross-origin to the API everywhere — GitHub Pages origin and
