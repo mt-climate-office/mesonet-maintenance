@@ -215,6 +215,7 @@
   const infoModalCtl = MCO.initInfoModal({
     dialog: infoModal, trigger: btnInfo,
     intro: { key: 'mco-maint-seen-intro', skip: _isDeepLink, defer: true },
+    affiliation: true,   // the UM mark and statement close the help (HOUSE-STYLE §1)
   });
   // The Data section's credit line is the kit's one wording.
   document.getElementById('info-credit').textContent = MCO.credit({ source: 'Montana Mesonet' });
